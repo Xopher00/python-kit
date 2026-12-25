@@ -19,5 +19,5 @@ jobs:
       - run: ./check.sh
       - run: gh release create "$GITHUB_REF_NAME" dist/*.whl --title "$GITHUB_REF_NAME" --generate-notes
         env:
-GH_TOKEN: <redacted>
+          GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
