@@ -156,7 +156,7 @@ class Fix011Test(unittest.TestCase):
             return httpx.Response(400, text="no")
         with self.assertRaises(HttpError) as caught:
             client(handler, secrets=["SECRET"]).request(
-                "GET", "/inboxes?token=<redacted>")
+                "GET", "/inboxes?token=" + "SECRET")
         self.assertNotIn("SECRET", str(caught.exception))
 
     def test_lost_connection_is_http_error(self):
@@ -184,3 +184,15 @@ class Fix011Test(unittest.TestCase):
         self.assertEqual(caught.exception.headers.get("x-why"), "later")
         status, body = client(handler).status("GET", "/x")
         self.assertEqual((status, body), (409, "busy"))
+
+
+class Fix012Test(unittest.TestCase):
+    def test_too_large_raises_and_is_not_repeated(self):
+        calls = []
+        def handler(request):
+            calls.append(1)
+            return httpx.Response(200, text="x" * 100)
+        big = client(handler, max_bytes=10)
+        with self.assertRaises(HttpError):
+            big.status("GET", "/x")
+        self.assertEqual(len(calls), 1)

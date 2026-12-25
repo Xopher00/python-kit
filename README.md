@@ -9,7 +9,7 @@ typed settings, a mailbox-endpoint client, and test helpers.
 Each release has a built package. Name the exact version:
 
 ```text
-python-kit @ https://github.com/Xopher00/python-kit/releases/download/v0.1.1/python_kit-0.1.1-py3-none-any.whl
+python-kit @ https://github.com/Xopher00/python-kit/releases/download/v0.1.2/python_kit-0.1.2-py3-none-any.whl
 ```
 
 ## Use
