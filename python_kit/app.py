@@ -1,0 +1,55 @@
+"""A FastAPI app whose answers are JSON, never cached, without docs."""
+
+import logging
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+
+log = logging.getLogger(__name__)
+
+
+class Refusal(Exception):
+    """`reason` is the code callers match on; `detail` says why, no secrets."""
+
+    def __init__(self, status, reason, detail=None):
+        super().__init__(f"{reason}: {detail}" if detail else reason)
+        self.status, self.reason, self.detail = status, reason, detail
+
+    def payload(self):
+        body = {"error": self.reason}
+        if self.detail:
+            body["detail"] = self.detail
+        return body
+
+
+def _answer(status, payload):
+    return JSONResponse(status_code=status, content=payload,
+                        headers={"cache-control": "no-store"})
+
+
+def make_app(title="service"):
+    app = FastAPI(title=title, docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.exception_handler(Refusal)
+    async def refused(_request: Request, error: Refusal):
+        return _answer(error.status, error.payload())
+
+    @app.exception_handler(RequestValidationError)
+    async def bad_body(_request: Request, error: RequestValidationError):
+        fields = [".".join(str(p) for p in e["loc"] if p != "body")
+                  for e in error.errors()]
+        return _answer(400, {"error": "bad_request", "fields": fields})
+
+    @app.exception_handler(Exception)
+    async def unexpected(_request: Request, error: Exception):
+        log.exception("unhandled error")
+        return _answer(500, {"error": type(error).__name__})
+
+    @app.middleware("http")
+    async def no_store(request, call_next):
+        reply = await call_next(request)
+        reply.headers["cache-control"] = "no-store"
+        return reply
+
+    return app
