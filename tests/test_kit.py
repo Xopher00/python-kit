@@ -31,6 +31,15 @@ class HttpTest(unittest.TestCase):
             client(handler).request("GET", "/x")
         self.assertGreater(len(calls), 1)
 
+    def test_reply_gives_a_redirect_with_its_target_unfollowed(self):
+        calls = []
+        def handler(request):
+            calls.append(str(request.url))
+            return httpx.Response(302, headers={"Location": "/y"})
+        status, _body, headers = client(handler).reply("GET", "/x")
+        self.assertEqual((status, headers["location"], len(calls)),
+                         (302, "/y", 1))
+
     def test_secret_not_in_error_and_size_limit(self):
         def handler(request):
             return httpx.Response(400, text="token abc123 refused")
