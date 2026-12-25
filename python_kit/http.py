@@ -40,6 +40,13 @@ class Client:
                                     transport=transport)
 
     def request(self, method, path, json=None, headers=None):
+        """(status, body); an error status raises `HttpError`."""
+        return self.reply(method, path, json=json, headers=headers)[:2]
+
+    def reply(self, method, path, json=None, headers=None):
+        """`request`, with the answer's headers. A redirect is not
+        followed: it is an answer whose `location` header names the
+        target."""
         method = method.upper()
         url = self.base_url + path if path.startswith("/") else path
         deadline = time.monotonic() + self.total
@@ -75,7 +82,7 @@ class Client:
                         raise HttpError(method, shown, reply.status_code,
                                         _redact(text, self.secrets),
                                         dict(reply.headers))
-                    return reply.status_code, text
+                    return reply.status_code, text, dict(reply.headers)
             except httpx.ConnectError as error:
                 # The call did not begin: safe to repeat any method.
                 failure = HttpError(method, shown, 0, type(error).__name__)
