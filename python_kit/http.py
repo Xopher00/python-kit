@@ -60,7 +60,10 @@ class Client:
                             raise HttpError(method, shown, 0, "too slow")
                         body += chunk
                         if len(body) > self.max_bytes:
-                            raise HttpError(method, shown, 0, "answer too large")
+                            failure = HttpError(method, shown, 0,
+                                                "answer too large")
+                            failure.final = True
+                            raise failure
                     text = body.decode("utf-8", "replace")
                     if reply.status_code == 429 or reply.status_code >= 500:
                         error = HttpError(method, shown, reply.status_code,
@@ -89,6 +92,7 @@ class Client:
                     error.status == 429 or error.status >= 500):
                 return method in REPEATABLE
             return (isinstance(error, HttpError) and error.status == 0
+                    and not getattr(error, "final", False)
                     and method in REPEATABLE)
 
         def wait(retry_state):
