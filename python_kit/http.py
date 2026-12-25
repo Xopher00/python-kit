@@ -60,8 +60,7 @@ class Client:
                             raise HttpError(method, shown, 0, "too slow")
                         body += chunk
                         if len(body) > self.max_bytes:
-                            raise HttpError(method, shown, reply.status_code,
-                                            "answer too large")
+                            raise HttpError(method, shown, 0, "answer too large")
                     text = body.decode("utf-8", "replace")
                     if reply.status_code == 429 or reply.status_code >= 500:
                         error = HttpError(method, shown, reply.status_code,
