@@ -88,8 +88,8 @@ class SkickaCardTest(unittest.TestCase):
     def test_card_set_inside_route_reaches_endpoint(self):
         seen = {}
         app = make_app()
-        @app.get("/providers")
-        def providers():
+        @app.get("/domains")
+        def domains():
             with present_card("card-1"):
                 with mock.patch.dict(os.environ,
                                      {"SKICKA_URL": "https://mail.example.test"}):
@@ -97,9 +97,9 @@ class SkickaCardTest(unittest.TestCase):
                     skicka._http._client = httpx.Client(
                         transport=httpx.MockTransport(
                             lambda r: seen.update(r.headers) or
-                            httpx.Response(200, json={"providers": []})))
-                    return {"providers": skicka.providers()}
-        reply = TestClient(app).get("/providers")
+                            httpx.Response(200, json={"domains": []})))
+                    return {"domains": skicka.domains()}
+        reply = TestClient(app).get("/domains")
         self.assertEqual(reply.status_code, 200)
         self.assertEqual(seen.get("x-skicka-oidc-token"), "card-1")
 
