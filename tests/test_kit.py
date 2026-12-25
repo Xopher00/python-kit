@@ -135,3 +135,52 @@ class PostgresTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Fix011Test(unittest.TestCase):
+    def test_deadline_checked_for_every_piece(self):
+        import time as _time
+        def handler(request):
+            def pieces():
+                for _ in range(6):
+                    _time.sleep(0.3)
+                    yield b"x"
+            return httpx.Response(200, content=pieces())
+        slow = Client("https://example.test",
+                      transport=httpx.MockTransport(handler), total=1)
+        with self.assertRaises(HttpError):
+            slow.request("GET", "/x")
+
+    def test_secret_in_address_cleaned(self):
+        def handler(request):
+            return httpx.Response(400, text="no")
+        with self.assertRaises(HttpError) as caught:
+            client(handler, secrets=["SECRET"]).request(
+                "GET", "/inboxes?token=<redacted>")
+        self.assertNotIn("SECRET", str(caught.exception))
+
+    def test_lost_connection_is_http_error(self):
+        def handler(request):
+            raise httpx.ConnectError("down", request=request)
+        with self.assertRaises(HttpError) as caught:
+            client(handler).request("POST", "/x")
+        self.assertEqual(caught.exception.status, 0)
+
+    def test_read_limit_respected(self):
+        seen = {}
+        def handler(request):
+            seen["timeout"] = request.extensions.get("timeout")
+            return httpx.Response(200, text="ok")
+        Client("https://example.test", transport=httpx.MockTransport(handler),
+               read=3, total=60).request("GET", "/x")
+        self.assertLessEqual(seen["timeout"]["read"], 3)
+
+    def test_error_carries_body_headers_and_status_call(self):
+        def handler(request):
+            return httpx.Response(409, text="busy", headers={"x-why": "later"})
+        with self.assertRaises(HttpError) as caught:
+            client(handler).request("GET", "/x")
+        self.assertEqual(caught.exception.body, "busy")
+        self.assertEqual(caught.exception.headers.get("x-why"), "later")
+        status, body = client(handler).status("GET", "/x")
+        self.assertEqual((status, body), (409, "busy"))

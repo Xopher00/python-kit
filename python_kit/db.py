@@ -1,6 +1,7 @@
 """Postgres through one pool. The service names its own variable."""
 
 import os
+import threading
 from contextlib import contextmanager
 
 
@@ -13,6 +14,7 @@ class Database:
         self.variable = variable
         self.min_size, self.max_size, self.max_idle = min_size, max_size, max_idle
         self._pool = None
+        self._lock = threading.Lock()
 
     def url(self, env=None):
         env = os.environ if env is None else env
@@ -22,6 +24,10 @@ class Database:
         return value
 
     def pool(self):
+        with self._lock:
+            return self._pool_locked()
+
+    def _pool_locked(self):
         if self._pool is None:
             from psycopg.rows import dict_row
             from psycopg_pool import ConnectionPool

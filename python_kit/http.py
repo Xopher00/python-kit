@@ -10,9 +10,10 @@ MAX_BYTES = 2_000_000
 
 
 class HttpError(Exception):
-    def __init__(self, method, url, status, body=""):
+    def __init__(self, method, url, status, body="", headers=None):
         super().__init__(f"{method} {url}: HTTP {status} {body[:200]}")
-        self.status = status
+        self.status, self.body = status, body
+        self.headers = headers or {}
 
 
 def _redact(text, secrets):
@@ -45,43 +46,51 @@ class Client:
 
         def attempt():
             wait = max(0.1, deadline - time.monotonic())
+            shown = _redact(url, self.secrets)
             try:
                 with self._client.stream(
                         method, url, json=json,
                         headers={**self.headers, **(headers or {})},
-                        timeout=httpx.Timeout(wait, connect=min(
-                            self.timeout.connect, wait))) as reply:
+                        timeout=httpx.Timeout(
+                            min(self.timeout.read, wait),
+                            connect=min(self.timeout.connect, wait))) as reply:
                     body = b""
                     for chunk in reply.iter_bytes():
+                        if time.monotonic() > deadline:
+                            raise HttpError(method, shown, 0, "too slow")
                         body += chunk
                         if len(body) > self.max_bytes:
-                            raise HttpError(method, url, reply.status_code,
+                            raise HttpError(method, shown, reply.status_code,
                                             "answer too large")
                     text = body.decode("utf-8", "replace")
                     if reply.status_code == 429 or reply.status_code >= 500:
-                        error = HttpError(method, url, reply.status_code,
-                                          _redact(text, self.secrets))
+                        error = HttpError(method, shown, reply.status_code,
+                                          _redact(text, self.secrets),
+                                          dict(reply.headers))
                         error.retry_after = reply.headers.get("retry-after")
                         raise error
                     if reply.status_code >= 400:
-                        raise HttpError(method, url, reply.status_code,
-                                        _redact(text, self.secrets))
+                        raise HttpError(method, shown, reply.status_code,
+                                        _redact(text, self.secrets),
+                                        dict(reply.headers))
                     return reply.status_code, text
-            except httpx.ConnectError:
-                raise  # the call did not begin: safe to repeat any method
+            except httpx.ConnectError as error:
+                # The call did not begin: safe to repeat any method.
+                failure = HttpError(method, shown, 0, type(error).__name__)
+                failure.did_not_begin = True
+                raise failure
             except httpx.RequestError as error:
-                if method in REPEATABLE:
-                    raise
-                raise HttpError(method, url, 0,
-                                _redact(type(error).__name__, self.secrets))
+                raise HttpError(method, shown, 0, type(error).__name__)
 
         def repeatable(error):
-            if isinstance(error, httpx.ConnectError):
+            if isinstance(error, HttpError) and getattr(
+                    error, "did_not_begin", False):
                 return True
             if isinstance(error, HttpError) and (
                     error.status == 429 or error.status >= 500):
                 return method in REPEATABLE
-            return isinstance(error, httpx.RequestError) and method in REPEATABLE
+            return (isinstance(error, HttpError) and error.status == 0
+                    and method in REPEATABLE)
 
         def wait(retry_state):
             error = retry_state.outcome.exception()
@@ -99,3 +108,13 @@ class Client:
         import json as _json
         _status, text = self.request(method, path, json=json, headers=headers)
         return _json.loads(text) if text else None
+
+
+    def status(self, method, path, json=None, headers=None):
+        """(status, body) for any answer; transport failure still raises."""
+        try:
+            return self.request(method, path, json=json, headers=headers)
+        except HttpError as error:
+            if error.status == 0:
+                raise
+            return error.status, error.body
