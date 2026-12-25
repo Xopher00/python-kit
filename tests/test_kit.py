@@ -104,6 +104,39 @@ class SkickaCardTest(unittest.TestCase):
         self.assertEqual(seen.get("x-skicka-oidc-token"), "card-1")
 
 
+class SkickaDomainTest(unittest.TestCase):
+    def skicka(self, seen):
+        with mock.patch.dict(os.environ,
+                             {"SKICKA_URL": "https://mail.example.test"}):
+            skicka = SkickaClient()
+        def handler(request):
+            seen.append((request.method, request.url.path,
+                         request.url.query.decode(),
+                         request.content.decode()))
+            if request.url.path == "/domains":
+                return httpx.Response(200, json={"domains": ["a.example"]})
+            return httpx.Response(200, json={
+                "id": "1", "address": "x@a.example", "provider": "p",
+                "domain":"a.example", "credentials": {}})
+        skicka._http._client = httpx.Client(
+            transport=httpx.MockTransport(handler))
+        return skicka
+
+    def test_domains_is_the_merged_catalogue(self):
+        seen = []
+        self.assertEqual(self.skicka(seen).domains(), ["a.example"])
+        self.assertEqual(seen[0][1:3], ("/domains", ""))
+
+    def test_create_pins_domain_or_nothing(self):
+        seen = []
+        skicka = self.skicka(seen)
+        skicka.create_mailbox(domain="a.example")
+        skicka.create_mailbox()
+        self.assertIn('"domain":"a.example"', seen[0][3])
+        self.assertNotIn("provider", seen[0][3])
+        self.assertEqual(seen[1][3], "{}")
+
+
 class DatabaseTest(unittest.TestCase):
     def test_no_fallback_variable(self):
         db = Database("DATABASE_URL")

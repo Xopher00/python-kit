@@ -49,12 +49,18 @@ class SkickaClient:
             raise SkickaError(f"skicka {method} {path}: {error}") from None
 
     def providers(self):
+        """Deprecated: providers are skicka's business, not the
+        caller's. Kept one release for callers not yet migrated."""
         return self._request("GET", "/providers")["providers"]
 
-    def domains(self, provider):
-        return self._request("GET", f"/domains?provider={provider}")["domains"]
+    def domains(self, provider=None):
+        """The merged catalogue of domains a mailbox can be created
+        on right now. A provider argument is the deprecated form."""
+        path = "/domains" if provider is None else f"/domains?provider={provider}"
+        return self._request("GET", path)["domains"]
 
     def resolve_provider(self, domain):
+        """Deprecated: pin a domain instead of resolving a provider."""
         try:
             return self._request("GET", f"/resolve?domain={domain}")["provider"]
         except SkickaError as error:
@@ -65,10 +71,14 @@ class SkickaClient:
                              {"kind": kind, "timeout": timeout,
                               "seen": list(seen or ())})
 
-    def create_mailbox(self, provider, domain=None):
-        body = {"provider": provider}
+    def create_mailbox(self, domain=None, *, provider=None):
+        """Create on the pinned domain, or any domain skicka picks.
+        A provider is the deprecated form, kept one release."""
+        body = {}
         if domain:
             body["domain"] = domain
+        if provider:
+            body["provider"] = provider
         return self._request("POST", "/mailboxes", body)
 
     def mailbox_messages(self, mailbox_id):
@@ -104,16 +114,18 @@ class SkickaMailbox:
         return self.client.delete_mailbox(self.id)
 
 
-def new_mailbox(provider, domain=None):
-    """(live mailbox, its details)."""
+def new_mailbox(domain=None, *, provider=None):
+    """(live mailbox, its details). Pin a domain, or let skicka
+    pick. A provider is the deprecated form, kept one release."""
     client = SkickaClient()
-    created = client.create_mailbox(provider, domain)
+    created = client.create_mailbox(domain, provider=provider)
     creds = created.get("credentials") or {}
     box = {"id": created["id"], "address": created["address"],
            "provider": created["provider"], "domain": created.get("domain"),
            "expires_at": created.get("expires_at"),
            "password": creds.get("password"), "token": creds.get("token")}
-    return SkickaMailbox(client, box["id"], box["address"], provider), box
+    return SkickaMailbox(client, box["id"], box["address"],
+                         box["provider"]), box
 
 
 def attach(record):
