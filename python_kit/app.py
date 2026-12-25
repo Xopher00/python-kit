@@ -4,6 +4,7 @@ import logging
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.responses import JSONResponse
 
 log = logging.getLogger(__name__)
@@ -41,9 +42,19 @@ def make_app(title="service"):
                   for e in error.errors()]
         return _answer(400, {"error": "bad_request", "fields": fields})
 
+    @app.exception_handler(StarletteHTTPException)
+    async def http_error(_request: Request, error: StarletteHTTPException):
+        return _answer(error.status_code, {"error": "not_found"
+                       if error.status_code == 404 else "http_error"})
+
     @app.exception_handler(Exception)
     async def unexpected(_request: Request, error: Exception):
-        log.exception("unhandled error")
+        frame = error.__traceback__
+        while frame and frame.tb_next:
+            frame = frame.tb_next
+        place = (f"{frame.tb_frame.f_code.co_filename}:{frame.tb_lineno}"
+                 if frame else "?")
+        log.error("unhandled %s at %s", type(error).__name__, place)
         return _answer(500, {"error": type(error).__name__})
 
     @app.middleware("http")

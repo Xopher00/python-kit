@@ -42,6 +42,7 @@ class SkickaClient:
         headers = {}
         if _card.get():
             headers["x-skicka-oidc-token"] = _card.get()
+            self._http.secrets = (_card.get(),)
         try:
             return self._http.json(method, path, json=body, headers=headers)
         except HttpError as error:
