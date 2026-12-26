@@ -29,6 +29,15 @@ def _answer(status, payload):
                         headers={"cache-control": "no-store"})
 
 
+def _log_unexpected(error):
+    frame = error.__traceback__
+    while frame and frame.tb_next:
+        frame = frame.tb_next
+    place = (f"{frame.tb_frame.f_code.co_filename}:{frame.tb_lineno}"
+             if frame else "?")
+    log.error("unhandled %s at %s", type(error).__name__, place)
+
+
 def make_app(title="service"):
     app = FastAPI(title=title, docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -49,21 +58,17 @@ def make_app(title="service"):
 
     @app.exception_handler(Exception)
     async def unexpected(_request: Request, error: Exception):
-        frame = error.__traceback__
-        while frame and frame.tb_next:
-            frame = frame.tb_next
-        place = (f"{frame.tb_frame.f_code.co_filename}:{frame.tb_lineno}"
-                 if frame else "?")
-        log.error("unhandled %s at %s", type(error).__name__, place)
         return _answer(500, {"error": type(error).__name__})
 
     @app.middleware("http")
     async def no_store_and_errors_only_named(request, call_next):
         """An error that leaves the app is logged by the server with its
-        message, which could quote a secret. So none leaves it."""
+        message, which could quote a secret. So none leaves it. It is logged
+        here, because a service may replace the handler that answers."""
         try:
             reply = await call_next(request)
         except Exception as error:  # noqa: BLE001
+            _log_unexpected(error)
             reply = await app.exception_handlers[Exception](request, error)
         reply.headers["cache-control"] = "no-store"
         return reply
