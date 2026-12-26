@@ -1,0 +1,12 @@
+Metadata-Version: 2.5
+Name: python-kit
+Version: 0.1.6
+Summary: Shared parts for Python services on FastAPI: HTTP calls, Postgres, JSON errors, pass records, settings, test helpers
+Requires-Python: >=3.12
+Requires-Dist: fastapi<0.169,>=0.168.4
+Requires-Dist: httpx<0.30,>=0.29
+Requires-Dist: psycopg[binary,pool]<4,>=3.3.10
+Requires-Dist: pydantic-settings<3,>=2.16.4
+Requires-Dist: tenacity<10,>=9.2.1
+Provides-Extra: testing
+Requires-Dist: testcontainers<5,>=4.16; extra == 'testing'
