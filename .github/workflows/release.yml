@@ -4,6 +4,8 @@ on:
     tags: ["v*"]
 permissions:
   contents: write
+# One release at a time, so an older one never lands on `release` after a newer one.
+concurrency: release
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -21,3 +23,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+      - uses: actions/checkout@v7
+        with:
+          path: release
+      - name: Push the package to the branch the services install from
+        working-directory: release
+        run: |
+          if git fetch -q origin release; then git checkout -qB release FETCH_HEAD
+          else git switch -q --orphan release; fi
+          git rm -rq --ignore-unmatch .
+          tar -xzf ../dist/*.tar.gz --strip-components=1
+          git add -A
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qm "$GITHUB_REF_NAME"
+          git push origin release

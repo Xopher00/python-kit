@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "python-kit"
-version = "0.1.5"
+version = "0.1.6"
 description = "Shared parts for Python services on FastAPI: HTTP calls, Postgres, JSON errors, pass records, settings, test helpers"
 requires-python = ">=3.12"
 dependencies = [
@@ -20,3 +20,7 @@ testing = ["testcontainers>=4.16,<5"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["python_kit"]
+
+# The branch `release` holds this. GitHub refuses workflow files there.
+[tool.hatch.build.targets.sdist]
+only-include = ["python_kit"]

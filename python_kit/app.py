@@ -58,8 +58,13 @@ def make_app(title="service"):
         return _answer(500, {"error": type(error).__name__})
 
     @app.middleware("http")
-    async def no_store(request, call_next):
-        reply = await call_next(request)
+    async def no_store_and_errors_only_named(request, call_next):
+        """An error that leaves the app is logged by the server with its
+        message, which could quote a secret. So none leaves it."""
+        try:
+            reply = await call_next(request)
+        except Exception as error:  # noqa: BLE001
+            reply = await app.exception_handlers[Exception](request, error)
         reply.headers["cache-control"] = "no-store"
         return reply
 
