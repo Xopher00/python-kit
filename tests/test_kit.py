@@ -65,7 +65,8 @@ class AppTest(unittest.TestCase):
         @app.get("/boom")
         def boom():
             raise ValueError("secret detail")
-        self.client = TestClient(app, raise_server_exceptions=False)
+        # An error that leaves the app is raised in the test.
+        self.client = TestClient(app)
 
     def test_bad_body_names_field_never_repeats_it(self):
         reply = self.client.post("/count", json={"count": "hunter2"})
@@ -78,9 +79,12 @@ class AppTest(unittest.TestCase):
         reply = self.client.get("/refuse")
         self.assertEqual((reply.status_code, reply.json()),
                          (409, {"error": "busy", "detail": "try later"}))
-        reply = self.client.get("/boom")
+        with self.assertLogs() as logged:
+            reply = self.client.get("/boom")
         self.assertEqual((reply.status_code, reply.json()),
                          (500, {"error": "ValueError"}))
+        self.assertIn("unhandled ValueError at ", str(logged.output))
+        self.assertNotIn("secret detail", str(logged.output))
         self.assertEqual(self.client.get("/docs").status_code, 404)
 
 
