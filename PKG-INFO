@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: python-kit
-Version: 0.1.6
+Version: 0.1.7
 Summary: Shared parts for Python services on FastAPI: HTTP calls, Postgres, JSON errors, pass records, settings, test helpers
 Requires-Python: >=3.12
 Requires-Dist: fastapi<0.169,>=0.168.4
