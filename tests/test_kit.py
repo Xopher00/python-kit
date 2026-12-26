@@ -3,6 +3,7 @@ import unittest
 from unittest import mock
 
 import httpx
+from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
@@ -86,6 +87,18 @@ class AppTest(unittest.TestCase):
         self.assertIn("unhandled ValueError at ", str(logged.output))
         self.assertNotIn("secret detail", str(logged.output))
         self.assertEqual(self.client.get("/docs").status_code, 404)
+
+    def test_unexpected_is_logged_when_the_service_answers_itself(self):
+        @self.client.app.exception_handler(Exception)
+        async def own(_request, _error):
+            return JSONResponse({"error": "provider error"}, 502)
+        with self.assertLogs("python_kit.app") as logged:
+            reply = self.client.get("/boom")
+        self.assertEqual((reply.status_code, reply.json()),
+                         (502, {"error": "provider error"}))
+        self.assertEqual(len(logged.output), 1)
+        self.assertIn("unhandled ValueError at ", logged.output[0])
+        self.assertNotIn("secret detail", logged.output[0])
 
 
 class SkickaCardTest(unittest.TestCase):
