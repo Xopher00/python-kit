@@ -39,11 +39,17 @@ class Client:
         self._client = httpx.Client(timeout=self.timeout, trust_env=False,
                                     transport=transport)
 
-    def request(self, method, path, json=None, headers=None):
-        """(status, body); an error status raises `HttpError`."""
-        return self.reply(method, path, json=json, headers=headers)[:2]
+    def request(self, method, path, json=None, headers=None,
+                data=None, files=None):
+        """(status, body); an error status raises `HttpError`.
 
-    def reply(self, method, path, json=None, headers=None):
+        `data` and `files` are httpx's form fields and file uploads;
+        together they send a multipart body."""
+        return self.reply(method, path, json=json, headers=headers,
+                          data=data, files=files)[:2]
+
+    def reply(self, method, path, json=None, headers=None,
+              data=None, files=None):
         """`request`, with the answer's headers. A redirect is not
         followed: it is an answer whose `location` header names the
         target."""
@@ -55,9 +61,15 @@ class Client:
             wait = max(0.1, deadline - time.monotonic())
             shown = _redact(url, self.secrets)
             try:
+                sent = {**self.headers, **(headers or {})}
+                if files is not None:
+                    # httpx sets the multipart content type, boundary
+                    # included; a configured one would break the body.
+                    sent = {k: v for k, v in sent.items()
+                            if k.lower() != "content-type"}
                 with self._client.stream(
-                        method, url, json=json,
-                        headers={**self.headers, **(headers or {})},
+                        method, url, json=json, data=data, files=files,
+                        headers=sent,
                         timeout=httpx.Timeout(
                             min(self.timeout.read, wait),
                             connect=min(self.timeout.connect, wait))) as reply:
@@ -114,16 +126,21 @@ class Client:
                         stop=stop_after_delay(self.total), wait=wait,
                         reraise=True)(attempt)
 
-    def json(self, method, path, json=None, headers=None):
+    def json(self, method, path, json=None, headers=None,
+             data=None, files=None):
         import json as _json
-        _status, text = self.request(method, path, json=json, headers=headers)
+        _status, text = self.request(method, path, json=json,
+                                     headers=headers, data=data,
+                                     files=files)
         return _json.loads(text) if text else None
 
 
-    def status(self, method, path, json=None, headers=None):
+    def status(self, method, path, json=None, headers=None,
+               data=None, files=None):
         """(status, body) for any answer; transport failure still raises."""
         try:
-            return self.request(method, path, json=json, headers=headers)
+            return self.request(method, path, json=json, headers=headers,
+                                data=data, files=files)
         except HttpError as error:
             if error.status == 0:
                 raise
