@@ -52,6 +52,26 @@ class HttpTest(unittest.TestCase):
             big.request("GET", "/x")
 
 
+    def test_multipart_upload_sends_fields_and_file(self):
+        seen = {}
+        def handler(request):
+            seen["type"] = request.headers["content-type"]
+            seen["body"] = request.content
+            return httpx.Response(201, json={"id": "a1"})
+        status, body = client(
+            handler, headers={"Content-Type": "application/json"}).request(
+                "POST", "/avatars",
+                data={"displayName": "Marco", "imageProcessing": "auto"},
+                files={"imageFile": ("marco.webp", b"RIFFfake",
+                                     "image/webp")})
+        self.assertEqual(status, 201)
+        self.assertIn('"a1"', body)
+        self.assertTrue(seen["type"].startswith("multipart/form-data;"))
+        for part in (b"Marco", b"imageProcessing", b"marco.webp",
+                     b"RIFFfake", b"image/webp"):
+            self.assertIn(part, seen["body"])
+
+
 class AppTest(unittest.TestCase):
     def setUp(self):
         app = make_app()
