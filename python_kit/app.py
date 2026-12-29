@@ -1,6 +1,7 @@
 """A FastAPI app whose answers are JSON, never cached, without docs."""
 
 import logging
+import traceback
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -30,12 +31,9 @@ def _answer(status, payload):
 
 
 def _log_unexpected(error):
-    frame = error.__traceback__
-    while frame and frame.tb_next:
-        frame = frame.tb_next
-    place = (f"{frame.tb_frame.f_code.co_filename}:{frame.tb_lineno}"
-             if frame else "?")
-    log.error("unhandled %s at %s", type(error).__name__, place)
+    raised = traceback.extract_tb(error.__traceback__)[-1]
+    log.error("unhandled %s at %s:%s", type(error).__name__,
+              raised.filename, raised.lineno)
 
 
 def make_app(title="service"):

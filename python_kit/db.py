@@ -42,8 +42,7 @@ class Database:
     @contextmanager
     def connection(self):
         with self.pool().connection() as conn:
-            with conn.transaction():
-                yield conn
+            yield conn
 
     @contextmanager
     def cursor(self):
