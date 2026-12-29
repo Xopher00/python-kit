@@ -4,7 +4,7 @@ import math
 import time
 from email.utils import parsedate_to_datetime
 
-import httpx
+import httpx2 as httpx  # services take `httpx` from here: keep this name
 from tenacity import Retrying, retry_if_exception, stop_before_delay, wait_exponential
 
 REPEATABLE = {"GET", "PUT", "DELETE"}

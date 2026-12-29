@@ -4,14 +4,13 @@ import unittest
 from email.utils import formatdate
 from unittest import mock
 
-import httpx
 from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
 from python_kit.app import Refusal, make_app
 from python_kit.db import Database
-from python_kit.http import Client, HttpError
+from python_kit.http import Client, HttpError, httpx
 from python_kit.skicka import SkickaClient, present_card
 
 

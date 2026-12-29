@@ -10,7 +10,7 @@ def postgres(schema=None, image="postgres:18-alpine", role=None):
     applied twice, as every deploy applies it again; `role`, when
     named, is made able to log in with its own name as password."""
     try:
-        from testcontainers.postgres import PostgresContainer
+        from testcontainers.community.postgres import PostgresContainer
     except ImportError:
         if os.environ.get("CI"):
             raise
