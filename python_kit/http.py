@@ -1,9 +1,11 @@
 """HTTP calls with time and size limits, repeated only when safe."""
 
+import math
 import time
+from email.utils import parsedate_to_datetime
 
 import httpx
-from tenacity import Retrying, retry_if_exception, stop_after_delay, wait_exponential
+from tenacity import Retrying, retry_if_exception, stop_before_delay, wait_exponential
 
 REPEATABLE = {"GET", "PUT", "DELETE"}
 MAX_BYTES = 2_000_000
@@ -21,6 +23,21 @@ def _redact(text, secrets):
         if secret:
             text = text.replace(secret, "***")
     return text
+
+
+def _retry_after(value):
+    """The seconds a `Retry-After` header asks for, as a number or a
+    date; None when it names no usable wait."""
+    if not value:
+        return None
+    try:
+        seconds = float(value)
+    except ValueError:
+        try:
+            seconds = parsedate_to_datetime(value).timestamp() - time.time()
+        except ValueError:
+            return None
+    return seconds if 0 <= seconds < math.inf else None
 
 
 class Client:
@@ -95,7 +112,8 @@ class Client:
                                         _redact(text, self.secrets),
                                         dict(reply.headers))
                     return reply.status_code, text, dict(reply.headers)
-            except httpx.ConnectError as error:
+            except (httpx.ConnectError, httpx.ConnectTimeout,
+                    httpx.PoolTimeout) as error:
                 # The call did not begin: safe to repeat any method.
                 failure = HttpError(method, shown, 0, type(error).__name__)
                 failure.did_not_begin = True
@@ -116,14 +134,13 @@ class Client:
 
         def wait(retry_state):
             error = retry_state.outcome.exception()
-            after = getattr(error, "retry_after", None)
-            try:
-                return min(float(after), max(0.0, deadline - time.monotonic()))
-            except (TypeError, ValueError):
+            after = _retry_after(getattr(error, "retry_after", None))
+            if after is None:
                 return wait_exponential(multiplier=0.5, max=8)(retry_state)
+            return after
 
         return Retrying(retry=retry_if_exception(repeatable),
-                        stop=stop_after_delay(self.total), wait=wait,
+                        stop=stop_before_delay(self.total), wait=wait,
                         reraise=True)(attempt)
 
     def json(self, method, path, json=None, headers=None,

@@ -1,5 +1,7 @@
 import os
+import time
 import unittest
+from email.utils import formatdate
 from unittest import mock
 
 import httpx
@@ -275,3 +277,36 @@ class Fix012Test(unittest.TestCase):
         with self.assertRaises(HttpError):
             big.status("GET", "/x")
         self.assertEqual(len(calls), 1)
+
+
+class RetryTest(unittest.TestCase):
+    def calls_until_error(self, answer, method="GET", total=2):
+        calls = []
+        def handler(request):
+            calls.append(1)
+            return answer(request)
+        limited = Client("https://example.test", total=total,
+                         transport=httpx.MockTransport(handler))
+        with self.assertRaises(HttpError):
+            limited.request(method, "/x")
+        return len(calls)
+
+    def test_post_repeats_when_no_connection_was_made(self):
+        for kind in (httpx.ConnectTimeout, httpx.PoolTimeout):
+            def fail(request):
+                raise kind("x", request=request)
+            self.assertGreater(self.calls_until_error(fail, "POST"), 1, kind)
+
+    def test_wait_that_would_pass_total_is_not_started(self):
+        for after in ("60", formatdate(time.time() + 60, usegmt=True)):
+            started = time.monotonic()
+            calls = self.calls_until_error(lambda r: httpx.Response(
+                429, headers={"retry-after": after}))
+            self.assertEqual(calls, 1, after)
+            self.assertLess(time.monotonic() - started, 1, after)
+
+    def test_unusable_retry_after_falls_back_to_backoff(self):
+        for after in ("-1", "nan", "soon"):
+            calls = self.calls_until_error(lambda r: httpx.Response(
+                429, headers={"retry-after": after}))
+            self.assertGreater(calls, 1, after)
