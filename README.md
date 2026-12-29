@@ -62,7 +62,3 @@ Raise `version` in `pyproject.toml`, commit, and push the tag
 `v<version>`. The release workflow checks, attaches the wheel to a
 numbered release, and puts the package on the branch `release`. A
 service gets it at its next deploy.
-
-A change that would break callers must not go to `release`. It gets a
-branch `release-2`, and a service moves there on purpose. The workflow
-has to learn that branch first.
