@@ -1,7 +1,9 @@
 Metadata-Version: 2.5
 Name: python-kit
-Version: 0.1.11
+Version: 0.1.12
 Summary: Shared parts for Python services on FastAPI: HTTP calls, Postgres, JSON errors, pass records, settings, test helpers
+License-Expression: MIT
+License-File: LICENSE
 Requires-Python: >=3.12
 Requires-Dist: fastapi<0.169,>=0.168.4
 Requires-Dist: httpx2<3,>=2.18.4
