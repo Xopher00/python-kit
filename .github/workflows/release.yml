@@ -2,6 +2,8 @@ name: release
 on:
   push:
     tags: ["v*"]
+  # The button, on `main`: releases the version in pyproject.toml and makes the tag itself.
+  workflow_dispatch:
 permissions:
   contents: write
 # One release at a time, so an older one never lands on `release` after a newer one.
@@ -16,10 +18,19 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - name: the tag names the package's version
-        run: test "$GITHUB_REF_NAME" = "v$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')"
+      - name: the version is new, and the tag names it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="v$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then test "$GITHUB_REF_NAME" = "$version"; else test "$GITHUB_REF" = refs/heads/main; fi
+          if gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq '.[].tag_name' | grep -qxF "$version"; then
+            echo "::error::$version is released already: raise the version in pyproject.toml"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
       - run: ./check.sh
-      - run: gh release create "$GITHUB_REF_NAME" dist/*.whl --title "$GITHUB_REF_NAME" --generate-notes
+      - run: gh release create "$VERSION" dist/*.whl --target "$GITHUB_SHA" --title "$VERSION" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -36,5 +47,5 @@ jobs:
           git add -A
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -qm "$GITHUB_REF_NAME"
+          git commit -qm "$VERSION"
           git push origin release

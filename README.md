@@ -58,7 +58,8 @@ def count():
 
 ## Release
 
-Raise `version` in `pyproject.toml`, commit, and push the tag
-`v<version>`. The release workflow checks, attaches the wheel to a
-numbered release, and puts the package on the branch `release`. A
-service gets it at its next deploy.
+Raise `version` in `pyproject.toml`, merge it, and start the workflow
+`release` on `main`: with its button, or with
+`gh workflow run release.yml -R Xopher00/python-kit`. It checks, makes the
+tag `v<version>`, attaches the wheel to a numbered release, and puts the
+package on the branch `release`. A service gets it at its next deploy.
