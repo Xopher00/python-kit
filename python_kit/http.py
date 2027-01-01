@@ -2,6 +2,7 @@
 
 import math
 import time
+from contextlib import closing
 from email.utils import parsedate_to_datetime
 
 import httpx2 as httpx  # services take `httpx` from here: keep this name
@@ -9,6 +10,7 @@ from tenacity import Retrying, retry_if_exception, stop_before_delay, wait_expon
 
 REPEATABLE = {"GET", "PUT", "DELETE"}
 MAX_BYTES = 2_000_000
+MAX_REFUSAL_BYTES = 10_000
 
 
 class HttpError(Exception):
@@ -55,6 +57,42 @@ class Client:
         self.max_bytes = max_bytes
         self._client = httpx.Client(timeout=self.timeout, trust_env=False,
                                     transport=transport)
+
+    def stream(self, method, path, json=None, headers=None):
+        """(status, pieces): the body's bytes as they arrive, for an
+        answer that is written slowly, such as server-sent events.
+
+        Any status but a success raises `HttpError`. The call is never
+        repeated. `read` limits the wait for each piece; `total` and
+        `max_bytes` do not apply. Closing `pieces` ends the call."""
+        method = method.upper()
+        url = self.base_url + path if path.startswith("/") else path
+        shown = _redact(url, self.secrets)
+        # A compressed answer may be held back until a block is full.
+        sent = {"accept-encoding": "identity", **self.headers,
+                **(headers or {})}
+        try:
+            reply = self._client.send(
+                self._client.build_request(method, url, json=json,
+                                           headers=sent), stream=True)
+            if not reply.is_success:
+                with closing(reply):
+                    body = next(reply.iter_bytes(MAX_REFUSAL_BYTES), b"")
+                raise HttpError(method, shown, reply.status_code,
+                                _redact(body.decode("utf-8", "replace"),
+                                        self.secrets), dict(reply.headers))
+        except httpx.RequestError as error:
+            raise HttpError(method, shown, 0, type(error).__name__) from None
+
+        def pieces():
+            try:
+                with closing(reply):
+                    yield from reply.iter_bytes()
+            except httpx.RequestError as error:
+                raise HttpError(method, shown, 0,
+                                type(error).__name__) from None
+
+        return reply.status_code, pieces()
 
     def request(self, method, path, json=None, headers=None,
                 data=None, files=None):
