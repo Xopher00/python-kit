@@ -48,7 +48,7 @@ def count():
 
 | Module | What it does |
 |---|---|
-| `python_kit.http` | `Client`: a time limit for each phase and the whole call, a size limit, repeats only GET, PUT and DELETE (or a call that never began), `Retry-After` honoured, named secrets never in an error; `reply()` also gives the answer's headers; `data=`/`files=` send a multipart upload |
+| `python_kit.http` | `Client`: a time limit for each phase and the whole call, a size limit, repeats only GET, PUT and DELETE (or a call that never began), `Retry-After` honoured, named secrets never in an error; `reply()` also gives the answer's headers; `data=`/`files=` send a multipart upload; `stream()` gives the body piece by piece as it arrives |
 | `python_kit.db` | `Database(variable)`: one pool, a connection checked before use, `cursor()` is one transaction |
 | `python_kit.app` | `make_app()`: JSON answers, `no-store`, a bad body is a 400 naming the field and never repeating it, `Refusal(status, reason, detail)` becomes its status, any other error is logged by type and place, never with its message, and the caller gets only its type, no docs pages |
 | `python_kit.runs` | `Runs(db)`: start and finish of a pass in a `runs` table |

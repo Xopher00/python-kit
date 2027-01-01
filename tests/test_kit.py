@@ -52,6 +52,58 @@ class HttpTest(unittest.TestCase):
         with self.assertRaises(HttpError):
             big.request("GET", "/x")
 
+    def test_stream_gives_each_piece_as_it_arrives(self):
+        events, seen = [], {}
+
+        class Body(httpx.SyncByteStream):
+            def __iter__(self):
+                for piece in (b"one", b"two"):
+                    events.append(("sent", piece))
+                    yield piece
+
+            def close(self):
+                events.append("closed")
+
+        def handler(request):
+            seen["encoding"] = request.headers["accept-encoding"]
+            return httpx.Response(200, stream=Body())
+        status, pieces = client(handler).stream("POST", "/x", json={})
+        self.assertEqual((status, events), (200, []))
+        self.assertEqual(next(pieces), b"one")
+        self.assertEqual(events, [("sent", b"one")])
+        pieces.close()
+        self.assertEqual(events, [("sent", b"one"), "closed"])
+        self.assertEqual(seen["encoding"], "identity")
+
+    def test_stream_refusals_and_failures_are_http_errors(self):
+        calls = []
+        def refusing(request):
+            calls.append(request.method)
+            return httpx.Response(503, text="token abc123 refused")
+        with self.assertRaises(HttpError) as caught:
+            client(refusing, secrets=["abc123"]).stream("GET", "/x")
+        self.assertEqual((caught.exception.status, caught.exception.body),
+                         (503, "token *** refused"))
+        self.assertEqual(len(calls), 1)
+        with self.assertRaises(HttpError) as caught:
+            client(lambda r: httpx.Response(302)).stream("GET", "/x")
+        self.assertEqual(caught.exception.status, 302)
+
+        def unreachable(request):
+            raise httpx.ConnectError("no")
+        with self.assertRaises(HttpError) as caught:
+            client(unreachable).stream("GET", "/x")
+        self.assertEqual(caught.exception.status, 0)
+
+        class Broken(httpx.SyncByteStream):
+            def __iter__(self):
+                yield b"one"
+                raise httpx.ReadTimeout("slow")
+        _status, pieces = client(
+            lambda r: httpx.Response(200, stream=Broken())).stream("GET", "/x")
+        self.assertEqual(next(pieces), b"one")
+        with self.assertRaises(HttpError):
+            next(pieces)
 
     def test_multipart_upload_sends_fields_and_file(self):
         seen = {}
